@@ -968,20 +968,20 @@ from diffusers import FluxPipeline
 from PIL import Image, ImageOps
 
 MODEL_PRESETS = {
-    "East Asian woman, 20s, slim": "a 24-year-old East Asian woman with shoulder-length straight black hair, slim build, natural minimal makeup",
-    "East Asian man, 20s, athletic": "a 26-year-old East Asian man with short textured black hair, athletic build, clean-shaven",
-    "Caucasian woman, 30s, curvy": "a 32-year-old Caucasian woman with wavy chestnut hair, curvy build, warm natural smile",
-    "Black man, 20s, tall": "a 27-year-old Black man with a short fade haircut, tall lean build, confident relaxed expression",
-    "South Asian woman, 20s": "a 25-year-old South Asian woman with long dark hair in a low ponytail, medium build, soft smile",
-    "Latino man, 30s, relaxed": "a 34-year-old Latino man with short dark hair and a trimmed beard, average build, easygoing expression",
-    "Mature Asian woman, 50s": "a 55-year-old East Asian woman with a chic grey bob haircut, slim build, elegant poised expression",
+    "K-Editorial woman, early 20s (ash-blonde, glass-skin chic)": "a breathtakingly pretty 20-year-old East Asian female K-fashion editorial model with a delicate petite V-line face, fair cool-toned ivory porcelain glass skin, silky long icy pale platinum-blonde hair with airy wisps, expressive eyes with subtle cool grey-blue lenses and fluttery lashes, plump glossy rose-berry lips, minimalist white petal earring, poised high-fashion campaign expression",
+    "K-Editorial man, early 20s (handsome Seoul luxury look)": "a strikingly handsome 23-year-old East Asian male fashion model with a sharp clean jawline, clear glowing skin, trendy textured dark-espresso hair softly framing the forehead, tall lean build, cool effortless luxury campaign gaze",
+    "East Asian woman, early 20s (clean minimalist beauty)": "a beautiful 22-year-old East Asian female fashion model with sleek dark-brown layered hair, luminous natural skin, refined editorial features, effortless youthful poise",
+    "East Asian man, early 20s (ash-brown hair, street-luxury)": "a handsome 22-year-old East Asian male fashion model with tousled ash-brown hair, clean youthful features, lean athletic-slim build, relaxed confident editorial expression",
+    "European woman, early 20s (Scandinavian runway)": "a striking 22-year-old European female fashion model with silky honey-blonde hair, luminous skin, minimalist high-fashion lookbook presence",
+    "International man, early 20s (tall editorial streetwear)": "a handsome 23-year-old tall lean male fashion model with a clean fade haircut, sharp cheekbones, composed luxury streetwear campaign expression",
     "Custom (type below)": "",
 }
 SETTING_PRESETS = {
-    "Seamless studio": "clean seamless light grey studio backdrop, soft diffused key light with gentle fill",
-    "Urban street": "modern city sidewalk with softly blurred storefronts, overcast natural daylight",
-    "Sunlit cafe": "bright minimalist cafe interior with warm window light and blurred wooden furniture",
-    "Park golden hour": "green park at golden hour with warm backlight and soft bokeh trees",
+    "Luxury flagship showroom (travertine & champagne steel)": "architectural luxury fashion flagship showroom with honed warm travertine stone walls, brushed champagne-steel accents, sculptural warm gallery spotlight and shallow depth of field",
+    "Luminous high-key editorial set (frosted glass & halo glow)": "high-fashion luminous editorial campaign studio with translucent frosted acrylic panels, smooth alabaster architectural arch, soft ethereal halo backlight and diffused beauty key light",
+    "Designer concrete gallery (micro-cement & warm beam)": "contemporary designer gallery space with smooth warm micro-cement walls, sculptural stone plinth, diagonal golden architectural light beam and subtle rim light",
+    "Seoul Dosan boutique courtyard (daylight architectural)": "minimalist luxury flagship courtyard in Seoul Dosan with travertine facade, soft natural diffused daylight and refined architectural bokeh",
+    "Seamless studio": "clean seamless warm off-white studio cyclorama, soft diffused key light with gentle editorial fill",
 }
 POSE_PRESETS = {
     "front": "standing facing the camera, arms relaxed at sides, upper body and garment fully visible",
@@ -995,9 +995,9 @@ ASPECT_PRESETS = {
     "9:16 Reels/Stories (768x1344)": (768, 1344),
 }
 
-MODEL_PICK = "East Asian woman, 20s, slim" #@param ["East Asian woman, 20s, slim", "East Asian man, 20s, athletic", "Caucasian woman, 30s, curvy", "Black man, 20s, tall", "South Asian woman, 20s", "Latino man, 30s, relaxed", "Mature Asian woman, 50s", "Custom (type below)"]
+MODEL_PICK = "K-Editorial woman, early 20s (ash-blonde, glass-skin chic)" #@param ["K-Editorial woman, early 20s (ash-blonde, glass-skin chic)", "K-Editorial man, early 20s (handsome Seoul luxury look)", "East Asian woman, early 20s (clean minimalist beauty)", "East Asian man, early 20s (ash-brown hair, street-luxury)", "European woman, early 20s (Scandinavian runway)", "International man, early 20s (tall editorial streetwear)", "Custom (type below)"]
 CUSTOM_MODEL_DESCRIPTION = "" #@param {type:"string"}
-SETTING_PICK = "Seamless studio" #@param ["Seamless studio", "Urban street", "Sunlit cafe", "Park golden hour"]
+SETTING_PICK = "Luxury flagship showroom (travertine & champagne steel)" #@param ["Luxury flagship showroom (travertine & champagne steel)", "Luminous high-key editorial set (frosted glass & halo glow)", "Designer concrete gallery (micro-cement & warm beam)", "Seoul Dosan boutique courtyard (daylight architectural)", "Seamless studio"]
 GARMENT_COLOR = "white" #@param {type:"string"}
 BOTTOMS = "relaxed light-wash denim jeans" #@param {type:"string"}
 RENDER_FRONT = True #@param {type:"boolean"}

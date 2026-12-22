@@ -93,7 +93,7 @@
 | **Step 2** | **自動縮放與 BLIP 標註** | 自動解碼並處理 `raw_photos/` 內的 5–15 張照片，生成 `1024px` 訓練圖與包含觸發詞的 `.txt` 標註檔，完成後釋放 BLIP 顯存。 |
 | **Step 3** | **啟動 LoRA 訓練** | `3.1` 自動部署 `ostris/ai-toolkit`；`3.2` 自動產生 YAML 設定檔並開始訓練（預設 `800` 步，L4 / A100 約需 **15–25 分鐘**）。訓練權重即時寫入 Google Drive 的 `lora_weights/`。 |
 | **Step 4** | **批次生成 10 張商業圖** | 選擇 `ASPECT_PRESET`（`1:1`、`4:5` 或 `9:16`），自動依 `mtime` 載入最新 LoRA 權重渲染 4 大場景共 10 張商業作品，並寫入 `generation_manifest.json`。 |
-| **Step 4.2** | **模特兒穿搭棚拍（服飾類）** | 用下拉選單挑模特兒（7 種預設或自訂描述）、場景（棚拍 / 街拍 / 咖啡廳 / 公園）與姿勢（正面 / 三分之二側 / 走路 / 坐姿），同一 `MODEL_SEED` 讓同一位模特兒在各姿勢長相接近。成品存入 `outputs/model_shots/`，不會覆蓋 Step 4.1 的成品。 |
+| **Step 4.2** | **模特兒穿搭棚拍（服飾類）** | 用下拉選單挑年輕高顏值模特兒（韓系冷調淺金髮水光肌女模、韓系精品帥氣男模等 6 種時尚預設或自訂描述）、品牌感大片空間（精品洞石旗艦店 / 發光霧面玻璃攝影棚 / 設計師微水泥藝廊 / 首爾島山旗艦庭院）與姿勢，同一 `MODEL_SEED` 維持五官氣質連貫，成品存入 `outputs/model_shots/`。 |
 | **Step 5** | **繁中提案看板與 ZIP 交付包** | 可自訂繁體中文提案主副標，依實際生成比例拼接 **Before vs. After 提案圖卡**，並自動打包 `client_delivery_{project_name}.zip` 至 `outputs/`。 |
 | **Step 6** | **雲端 Gradio 網頁介面（選用）** | 勾選 `LAUNCH_GRADIO_UI` 即可在 Colab GPU 上啟動互動式 Web UI（支援 `1:1 / 4:5 / 9:16` 比例選單與 `.gradio.live` 分享網址），產出圖片自動存回 Google Drive。 |
 

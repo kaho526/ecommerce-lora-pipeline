@@ -26,3 +26,6 @@ Every AI coding agent (Antigravity, Claude Code, Cursor, Codex) working in this 
 3. **Make Operations Idempotent**: Every Colab cell must be safe to re-run without corrupting `raw_photos/`, duplicating `git clone`, or leaking GPU VRAM across stages (`del model; gc.collect(); torch.cuda.empty_cache()`).
 4. **Encode Lessons in Structure**: When you hit or fix a Colab / `diffusers` / `ai-toolkit` quirk (e.g., calling `load_lora_weights` before `enable_model_cpu_offload()`, or freeing BLIP VRAM before training), encode the check into `scripts/verify.py` and note the root cause in `LOG.md`.
 5. **Subtract Before You Add**: Keep the Colab cell-by-cell UX linear and friction-free. Prefer clear Colab form parameters (`#@param`) over sprawling config abstractions.
+
+## 4. Communication & Skill Transparency
+- At the end of **every** reply to the user, explicitly report which skills (e.g., `poteto-mode`, `brain`, `reflect`, `unslop`, `verify-pipeline`, `how`, `adversarial-review`) were actually read or applied during that turn. Do not claim skills that were not used.
