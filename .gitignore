@@ -1,0 +1,57 @@
+# ==============================================================================
+# PRIVACY & PERSONAL ASSET BOUNDARY (NEVER COMMIT CLIENT/PERSONAL PHOTOS OR WEIGHTS)
+# ==============================================================================
+# Local per-client workspace (only projects/README.md is tracked)
+projects/*
+!projects/README.md
+
+# Common dataset / weight / output directories if created locally
+MyDrive/
+AI_Studio/
+raw_photos/
+prepared_dataset/
+_prepared_dataset/
+datasets/
+lora_weights/
+outputs/
+ai-toolkit/
+
+# Image, video, archive, and model weight binaries
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.bmp
+*.heic
+*.heif
+*.tiff
+*.gif
+*.mp4
+*.mov
+*.zip
+*.tar
+*.gz
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.onnx
+
+# Secrets, tokens & environment variables
+.env
+.env.*
+*token*
+*secret*
+*.pem
+*.key
+
+# Python / Jupyter / macOS artifacts
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
