@@ -17,6 +17,7 @@ BUILD_SCRIPT = ROOT / "scripts" / "build_notebook.py"
 
 FORBIDDEN_EXTENSIONS = {
     ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".heic", ".heif", ".tiff", ".gif",
+    ".mp4", ".mov",
     ".safetensors", ".ckpt", ".pt", ".pth", ".bin", ".onnx", ".zip", ".env", ".pem", ".key",
 }
 HF_TOKEN_PATTERN = re.compile(r"\bhf_[A-Za-z0-9]{20,}\b")
@@ -79,6 +80,10 @@ DROPDOWN_REGISTRIES = {
     ("step4-model", "ASPECT_PRESET"): "ASPECT_PRESETS",
     ("step4-model", "MODEL_PICK"): "MODEL_PRESETS",
     ("step4-model", "SETTING_PICK"): "SETTING_PRESETS",
+    ("step7-video", "VIDEO_ENGINE"): "VIDEO_ENGINE_PRESETS",
+    ("step7-video", "SOURCE_FRAME_MODE"): "SOURCE_FRAME_MODES",
+    ("step7-video", "CLIP_DURATION_PRESET"): "DURATION_PRESETS",
+    ("step7-video", "CAMERA_MOTION_PICK"): "MOTION_PRESETS",
 }
 
 
@@ -264,7 +269,62 @@ def check_lora_resolver_and_cjk_typography(ast_map: dict[str, ast.Module]) -> No
         "Traditional Chinese strings rendered identical pixel buffers (missing-glyph tofu box regression)!"
     )
 
-    print("✅ [3/5] Unit tests passed: resolve_latest_lora mtime ordering & Traditional Chinese glyph rendering.")
+    # C) Unit test Step 7 I2V frame-count invariants, dimension alignment & first-frame resolver
+    dur_presets = _literal_assign(ast_map["step7-video"], "DURATION_PRESETS")
+    assert isinstance(dur_presets, dict) and dur_presets, "step7-video must define DURATION_PRESETS."
+    for label, dcfg in dur_presets.items():
+        assert (dcfg["wan_frames"] - 1) % 4 == 0, f"Wan frames in '{label}' must be 4k+1, got {dcfg['wan_frames']}"
+        assert (dcfg["ltx_frames"] - 1) % 8 == 0, f"LTX frames in '{label}' must be 8k+1, got {dcfg['ltx_frames']}"
+
+    step7_nodes = [
+        node for node in ast_map["step7-video"].body
+        if (
+            (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SOURCE_FRAME_MODES" for t in node.targets))
+            or (isinstance(node, ast.FunctionDef) and node.name in ("resolve_first_frame_image", "compute_video_dimensions"))
+        )
+    ]
+    assert len(step7_nodes) == 3, "Expected SOURCE_FRAME_MODES, resolve_first_frame_image, compute_video_dimensions in step7-video."
+    step7_ns: dict = {"Path": Path}
+    exec(compile(ast.Module(body=step7_nodes, type_ignores=[]), "<step7-helpers>", "exec"), step7_ns)
+    resolve_first_frame_image = step7_ns["resolve_first_frame_image"]
+    compute_video_dimensions = step7_ns["compute_video_dimensions"]
+
+    for (iw, ih) in [(1024, 1024), (896, 1152), (768, 1344)]:
+        for mod_v, area in [(16, 480 * 832), (32, 512 * 768)]:
+            vw, vh = compute_video_dimensions(iw, ih, area, mod_v)
+            assert vw % mod_v == 0 and vh % mod_v == 0, f"Video dims {(vw, vh)} not divisible by {mod_v}"
+            if ih > iw:
+                assert vh > vw, f"Portrait input {(iw, ih)} failed to stay portrait: {(vw, vh)}"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        odir = Path(tmp) / "outputs"
+        mdir = odir / "model_shots" / "run1"
+        mdir.mkdir(parents=True)
+        still_p = odir / "07_marble_carrara_gold.png"
+        still_p.write_bytes(b"still")
+        strip_p = mdir / "k_editorial_pose_strip.png"
+        strip_p.write_bytes(b"strip")
+        shot_p = mdir / "k_editorial_front.png"
+        shot_p.write_bytes(b"shot")
+        os.utime(shot_p, (1_700_000_100, 1_700_000_100))
+        os.utime(strip_p, (1_700_000_900, 1_700_000_900))  # newer strip must still be ignored!
+
+        picked = resolve_first_frame_image(odir, "Latest Step 4.2 Model Shot (Apparel Lookbook)")
+        assert picked == shot_p, f"Expected single model shot {shot_p.name}, got {picked.name}"
+        picked_still = resolve_first_frame_image(odir, "Latest Step 4.1 Product Scene (Still-Life)")
+        assert picked_still == still_p
+
+    step7_src = next(
+        "".join(c.get("source", []))
+        for c in json.loads(NB_PATH.read_text(encoding="utf-8")).get("cells", [])
+        if c.get("id") == "step7-video"
+    )
+    assert "torch.float32" in step7_src and "AutoencoderKLWan" in step7_src, (
+        "Step 7 Wan 2.1 must keep AutoencoderKLWan in float32 to prevent black-frame decoding bugs."
+    )
+    assert "empty_cache()" in step7_src, "Step 7 must clear GPU VRAM via empty_cache()."
+
+    print("✅ [3/5] Unit tests passed: LoRA mtime, CJK glyphs, and Step 7 I2V dimension/frame/resolver checks.")
 
 
 def check_pillow_pitch_and_zip_delivery(cell_map: dict[str, str]) -> None:

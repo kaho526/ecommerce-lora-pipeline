@@ -70,9 +70,10 @@ End-to-end **Google Colab** production pipeline for turning **5–15 raw smartph
 2. **Google Drive Workspace Setup** — Mounts Drive and builds `/MyDrive/AI_Studio/{project_name}/{raw_photos, lora_weights, outputs}`.
 3. **Auto-Captioning & Dataset Prep** — Decodes JPG/PNG/WEBP/HEIC, normalizes EXIF rotation, smart-resizes up to `1024px`, generates clean `TOK_PRODUCT` captions via BLIP, and frees VRAM.
 4. **FLUX.1-dev LoRA Training (`ostris/ai-toolkit`)** — VRAM-optimized training profile (~15–25 mins on Colab A100 / L4) saving `.safetensors` directly to Google Drive.
-5. **Batch Commercial Scene Generation (`diffusers`)** — Resolves the newest `.safetensors` checkpoint by `mtime` and renders **10 commercial photos** across 4 preset scenes in `1:1`, `4:5`, or `9:16` e-commerce aspect ratios.
+5. **Batch Commercial Scene Generation (`diffusers`)** — Resolves the newest `.safetensors` checkpoint by `mtime` and renders **10 commercial photos** across 4 preset scenes in `1:1`, `4:5`, or `9:16` e-commerce aspect ratios (plus **Step 4.2 Apparel Model Showcase** for casting K-editorial fashion models in flagship brand sets).
 6. **Client Pitch Boards & Delivery ZIP (`Pillow`)** — Automatically stitches aspect-preserving **Before vs. After** pitch cards with Traditional Chinese typography support and bundles `client_delivery_{project_name}.zip`.
 7. **(Optional) Colab Gradio Studio Web UI** — Launches a shareable web UI running 100% on Colab's GPU (**0 MB local memory**), saving renders directly to Google Drive.
+8. **Step 7: Open-Source Image-to-Video Reels / Lookbook Clip (`Wan 2.1 I2V` / `LTX-Video`)** — Animates your locked Step 4.2 model lookbook shot or Step 4.1 product render into an `.mp4` commercial short video saved directly to Google Drive.
 
 > **⚠️ Prerequisites before running:**
 > 1. In Colab, select **Runtime → Change runtime type → Hardware accelerator: L4 GPU or A100 GPU**.
@@ -1525,6 +1526,298 @@ else:
 """,
             "step6-gradio",
             "6.1 Launch Interactive Gradio Product Studio (Optional)",
+        )
+    )
+
+    # ==============================================================================
+    # STEP 7: OPEN-SOURCE IMAGE-TO-VIDEO COMMERCIAL CLIP (WAN 2.1 I2V / LTX-VIDEO)
+    # ==============================================================================
+    cells.append(
+        md_cell(
+            """
+## Step 7: Open-Source Image-to-Video Commercial Clip (`Wan 2.1 I2V` / `LTX-Video`)
+Turns your sharp, product-accurate render from **Step 4.2 (Model Lookbook)** or **Step 4.1 (Product Scene)** into a 3–5 second `.mp4` commercial video clip for IG Reels, TikTok, or product pages using a locked first frame (so chest logos, embroidery, and packaging geometry stay crisp at frame 0):
+- **`Wan 2.1 I2V 14B`** (`Wan-AI/Wan2.1-I2V-14B-480P-Diffusers`): Highest open-source human motion & fabric drape realism; uses `float32` CLIP/VAE + `enable_model_cpu_offload()` + VAE tiling to fit safely inside Colab L4 (22.5 GB) and A100 GPUs (~5–9 mins per clip).
+- **`LTX-Video 2B`** (`Lightricks/LTX-Video`): Lightweight 2B DiT video engine for fast motion previews on Colab L4 (~1–2 mins per clip).
+- Saves `.mp4` clips and `video_manifest.json` directly to `/MyDrive/AI_Studio/{project_name}/outputs/video_clips/` and previews inline.
+""",
+            "step7-video-md",
+        )
+    )
+
+    cells.append(
+        code_cell(
+            r"""
+#@title 7.1 Animate Locked First-Frame Render into Commercial MP4 Video
+!pip install -q -U imageio imageio-ffmpeg av opencv-python-headless
+
+import gc
+import json
+from base64 import b64encode
+from datetime import datetime
+from pathlib import Path
+import torch
+from PIL import Image, ImageOps
+
+VIDEO_ENGINE_PRESETS = {
+    "Wan 2.1 I2V 14B (Best fabric & human realism, ~5-9 min)": {
+        "repo_id": "Wan-AI/Wan2.1-I2V-14B-480P-Diffusers",
+        "arch": "wan",
+        "fps": 16,
+        "max_area": 399360,  # 480 * 832
+        "mod_val": 16,
+        "steps": 30,
+        "guidance": 5.0,
+    },
+    "LTX-Video 2B (Fast L4 motion preview, ~1-2 min)": {
+        "repo_id": "Lightricks/LTX-Video",
+        "arch": "ltx",
+        "fps": 24,
+        "max_area": 393216,  # 512 * 768
+        "mod_val": 32,
+        "steps": 40,
+        "guidance": 3.0,
+    },
+}
+
+SOURCE_FRAME_MODES = {
+    "Latest Step 4.2 Model Shot (Apparel Lookbook)": "model_shot",
+    "Latest Step 4.1 Product Scene (Still-Life)": "product_scene",
+    "Custom Image Path (Use CUSTOM_FIRST_FRAME_PATH)": "custom",
+}
+
+DURATION_PRESETS = {
+    "~3 sec Fast Clip": {"wan_frames": 49, "ltx_frames": 73},
+    "~5 sec Standard Reels Clip": {"wan_frames": 81, "ltx_frames": 121},
+}
+
+MOTION_PRESETS = {
+    "Editorial slow push-in & subtle model gaze (Apparel)": (
+        "high-end luxury fashion campaign video, slow smooth 85mm camera push-in, "
+        "the model maintains natural eye contact with subtle poised breathing and gentle shoulder micro-movement, "
+        "realistic heavyweight cotton fabric drape, chest emblem stays sharp and undistorted, soft architectural gallery lighting"
+    ),
+    "Luxury boutique parallax & fabric sway (Apparel)": (
+        "cinematic fashion lookbook video, gentle lateral parallax camera glide inside luxury flagship showroom, "
+        "subtle natural movement in hair and garment folds, composed high-fashion expression, creamy shallow depth of field bokeh"
+    ),
+    "Product podium slow cinematic arc (Still-Life)": (
+        "commercial studio product showcase video, the product remains completely stationary and rigid on the display podium "
+        "while the camera glides in a smooth slow parallax arc, subtle shifting light reflections across marble and glass, tack-sharp details"
+    ),
+    "Sunlit shadow breeze across tabletop (Still-Life)": (
+        "warm editorial lifestyle product video, product stays still in sharp focus while dappled golden morning sunlight "
+        "and soft window shadows sway gently across the surface, tranquil luxury commercial atmosphere"
+    ),
+    "Custom motion prompt (type below)": "",
+}
+
+VIDEO_ENGINE = "Wan 2.1 I2V 14B (Best fabric & human realism, ~5-9 min)" #@param ["Wan 2.1 I2V 14B (Best fabric & human realism, ~5-9 min)", "LTX-Video 2B (Fast L4 motion preview, ~1-2 min)"]
+SOURCE_FRAME_MODE = "Latest Step 4.2 Model Shot (Apparel Lookbook)" #@param ["Latest Step 4.2 Model Shot (Apparel Lookbook)", "Latest Step 4.1 Product Scene (Still-Life)", "Custom Image Path (Use CUSTOM_FIRST_FRAME_PATH)"]
+STILL_LIFE_SCENE_ID = "07_marble_carrara_gold" #@param ["01_studio_hero_cyclorama", "02_studio_geometric_plinth", "03_studio_monochrome_pastel", "04_wood_morning_sunbeams", "05_wood_artisan_linen", "06_wood_sunlit_interior", "07_marble_carrara_gold", "08_marble_nero_dramatic", "09_outdoor_botanical_terrace", "10_outdoor_coastal_horizon"]
+CUSTOM_FIRST_FRAME_PATH = "" #@param {type:"string"}
+CLIP_DURATION_PRESET = "~3 sec Fast Clip" #@param ["~3 sec Fast Clip", "~5 sec Standard Reels Clip"]
+CAMERA_MOTION_PICK = "Editorial slow push-in & subtle model gaze (Apparel)" #@param ["Editorial slow push-in & subtle model gaze (Apparel)", "Luxury boutique parallax & fabric sway (Apparel)", "Product podium slow cinematic arc (Still-Life)", "Sunlit shadow breeze across tabletop (Still-Life)", "Custom motion prompt (type below)"]
+CUSTOM_MOTION_PROMPT = "" #@param {type:"string"}
+VIDEO_SEED = 2026 #@param {type:"integer"}
+
+def resolve_first_frame_image(
+    outputs_dir: Path,
+    mode_key: str,
+    still_scene_id: str = "07_marble_carrara_gold",
+    custom_path: str = "",
+) -> Path:
+    mode = SOURCE_FRAME_MODES[mode_key]
+    if mode == "custom":
+        if not custom_path or not custom_path.strip():
+            raise ValueError("❌ SOURCE_FRAME_MODE is Custom, but CUSTOM_FIRST_FRAME_PATH is empty.")
+        p = Path(custom_path.strip())
+        if not p.is_file():
+            raise FileNotFoundError(f"❌ Custom first-frame image not found: {p}")
+        return p
+
+    if mode == "model_shot":
+        model_dir = outputs_dir / "model_shots"
+        if model_dir.exists():
+            model_imgs = sorted(
+                (
+                    p for p in model_dir.rglob("*.png")
+                    if p.is_file() and not p.name.endswith("_pose_strip.png") and "lookbook" not in p.name
+                ),
+                key=lambda p: (p.stat().st_mtime, p.name),
+            )
+            if model_imgs:
+                return model_imgs[-1]
+        print("ℹ️ No Step 4.2 model shot found; falling back to Step 4.1 product scene.")
+
+    preferred = outputs_dir / f"{still_scene_id}.png"
+    if preferred.is_file():
+        return preferred
+
+    scene_imgs = sorted(
+        (p for p in outputs_dir.glob("[0-9][0-9]_*.png") if p.is_file()),
+        key=lambda p: (p.stat().st_mtime, p.name),
+    )
+    if scene_imgs:
+        return scene_imgs[-1]
+
+    raise FileNotFoundError(
+        f"❌ No rendered first-frame images found in {outputs_dir}. Run Step 4.1 or Step 4.2 first, or set CUSTOM_FIRST_FRAME_PATH."
+    )
+
+def compute_video_dimensions(img_w: int, img_h: int, max_area: int, mod_val: int) -> tuple[int, int]:
+    if img_w <= 0 or img_h <= 0 or mod_val <= 0:
+        raise ValueError(f"Invalid image/mod dimensions: {(img_w, img_h, mod_val)}")
+    aspect = img_h / img_w
+    vid_h = max(mod_val, int(round((max_area * aspect) ** 0.5) // mod_val * mod_val))
+    vid_w = max(mod_val, int(round((max_area / aspect) ** 0.5) // mod_val * mod_val))
+    return vid_w, vid_h
+
+if CAMERA_MOTION_PICK.startswith("Custom"):
+    motion_prompt = CUSTOM_MOTION_PROMPT.strip()
+    if not motion_prompt:
+        raise ValueError("❌ CAMERA_MOTION_PICK is 'Custom' but CUSTOM_MOTION_PROMPT is empty.")
+else:
+    motion_prompt = MOTION_PRESETS[CAMERA_MOTION_PICK]
+
+negative_motion_prompt = (
+    "Bright overexposed tones, static frozen frame, blurred or morphing logo, distorted text, "
+    "warped face, extra limbs, jittery camera shake, watermark, subtitles, worst quality, low quality"
+)
+
+engine_cfg = VIDEO_ENGINE_PRESETS[VIDEO_ENGINE]
+dur_cfg = DURATION_PRESETS[CLIP_DURATION_PRESET]
+num_frames = dur_cfg["wan_frames"] if engine_cfg["arch"] == "wan" else dur_cfg["ltx_frames"]
+
+first_frame_path = resolve_first_frame_image(
+    OUTPUTS_DIR,
+    SOURCE_FRAME_MODE,
+    still_scene_id=STILL_LIFE_SCENE_ID,
+    custom_path=CUSTOM_FIRST_FRAME_PATH,
+)
+
+with Image.open(first_frame_path) as raw_first:
+    first_im = ImageOps.exif_transpose(raw_first).convert("RGB")
+    vid_w, vid_h = compute_video_dimensions(
+        first_im.width,
+        first_im.height,
+        max_area=int(engine_cfg["max_area"]),
+        mod_val=int(engine_cfg["mod_val"]),
+    )
+    cond_image = ImageOps.fit(first_im, (vid_w, vid_h), method=Image.Resampling.LANCZOS)
+
+print(f"🎬 Engine      : {VIDEO_ENGINE} ({engine_cfg['repo_id']})")
+print(f"🖼️ First Frame : {first_frame_path}")
+print(f"📐 Video Spec  : {vid_w}x{vid_h} | {num_frames} frames @ {engine_cfg['fps']} FPS")
+print(f"🎥 Motion      : {motion_prompt}")
+
+gc.collect()
+torch.cuda.empty_cache()
+vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
+
+VIDEO_OUT_DIR = OUTPUTS_DIR / "video_clips"
+VIDEO_OUT_DIR.mkdir(parents=True, exist_ok=True)
+stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+mp4_path = VIDEO_OUT_DIR / f"{PROJECT_NAME}_{engine_cfg['arch']}_{stamp}.mp4"
+
+from diffusers.utils import export_to_video
+
+video_pipe = None
+try:
+    if engine_cfg["arch"] == "wan":
+        from diffusers import AutoencoderKLWan, WanImageToVideoPipeline
+        from transformers import CLIPVisionModel
+
+        repo_id = engine_cfg["repo_id"]
+        # Float32 CLIP image_encoder & Wan VAE prevent black frames / color banding during decoding
+        image_encoder = CLIPVisionModel.from_pretrained(repo_id, subfolder="image_encoder", torch_dtype=torch.float32)
+        vae = AutoencoderKLWan.from_pretrained(repo_id, subfolder="vae", torch_dtype=torch.float32)
+        video_pipe = WanImageToVideoPipeline.from_pretrained(
+            repo_id,
+            vae=vae,
+            image_encoder=image_encoder,
+            torch_dtype=torch.bfloat16,
+        )
+        video_pipe.vae.enable_tiling()
+        if vram_gb >= 70.0:
+            video_pipe.to("cuda")
+        else:
+            video_pipe.enable_model_cpu_offload()
+
+        frames = video_pipe(
+            image=cond_image,
+            prompt=motion_prompt,
+            negative_prompt=negative_motion_prompt,
+            width=int(vid_w),
+            height=int(vid_h),
+            num_frames=int(num_frames),
+            num_inference_steps=int(engine_cfg["steps"]),
+            guidance_scale=float(engine_cfg["guidance"]),
+            generator=torch.Generator(device="cpu").manual_seed(int(VIDEO_SEED)),
+        ).frames[0]
+    else:
+        from diffusers import LTXImageToVideoPipeline
+
+        video_pipe = LTXImageToVideoPipeline.from_pretrained(
+            engine_cfg["repo_id"],
+            torch_dtype=torch.bfloat16,
+        )
+        video_pipe.vae.enable_tiling()
+        if vram_gb >= 22.0:
+            video_pipe.to("cuda")
+        else:
+            video_pipe.enable_model_cpu_offload()
+
+        frames = video_pipe(
+            image=cond_image,
+            prompt=motion_prompt,
+            negative_prompt=negative_motion_prompt,
+            width=int(vid_w),
+            height=int(vid_h),
+            num_frames=int(num_frames),
+            num_inference_steps=int(engine_cfg["steps"]),
+            guidance_scale=float(engine_cfg["guidance"]),
+            generator=torch.Generator(device="cpu").manual_seed(int(VIDEO_SEED)),
+        ).frames[0]
+
+    export_to_video(frames, str(mp4_path), fps=int(engine_cfg["fps"]))
+finally:
+    del video_pipe
+    gc.collect()
+    torch.cuda.empty_cache()
+
+video_manifest = {
+    "project_name": PROJECT_NAME,
+    "engine": VIDEO_ENGINE,
+    "repo_id": engine_cfg["repo_id"],
+    "first_frame": str(first_frame_path),
+    "resolution": [vid_w, vid_h],
+    "num_frames": num_frames,
+    "fps": engine_cfg["fps"],
+    "seed": int(VIDEO_SEED),
+    "motion_prompt": motion_prompt,
+    "mp4_path": str(mp4_path),
+}
+(VIDEO_OUT_DIR / f"{mp4_path.stem}_manifest.json").write_text(
+    json.dumps(video_manifest, indent=2, ensure_ascii=False),
+    encoding="utf-8",
+)
+
+print(f"\n✅ Saved commercial video clip to Google Drive: {mp4_path}")
+try:
+    from IPython.display import HTML, display
+    b64_mp4 = b64encode(mp4_path.read_bytes()).decode("ascii")
+    display(
+        HTML(
+            f'<video width="{min(540, vid_w)}" controls autoplay loop muted playsinline style="border-radius:10px;">'
+            f'<source src="data:video/mp4;base64,{b64_mp4}" type="video/mp4"></video>'
+        )
+    )
+except Exception:
+    pass
+""",
+            "step7-video",
+            "7.1 Animate Locked First-Frame Render into Commercial MP4 Video",
         )
     )
 

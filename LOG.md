@@ -26,6 +26,11 @@ Append-only chronological record of architectural decisions, bug preventions, an
 - **Decision (Consistency)**: One shared `MODEL_SEED` across poses gives a similar-looking person per run. True same-face identity (PuLID / IP-Adapter for FLUX) is deferred; it adds ~10 GB of weights and L4 VRAM pressure.
 - **Lesson encoded**: Colab `#@param` dropdown lists are free text and silently drift from the dict they index. `verify.py` now asserts dropdown options == registry keys and that every pose has a `RENDER_*` checkbox (negative test with a casing typo fails as expected).
 
+## 2026-12-22 — Step 7 Open-Source Image-to-Video (Wan 2.1 I2V 14B & LTX-Video 2B)
+- **Feature**: Added Step 7 (`step7-video`) to animate locked first-frame renders from Step 4.2 (model lookbooks) or Step 4.1 (still-life scenes) into `.mp4` commercial Reels/Lookbook clips saved directly to Google Drive `outputs/video_clips/`.
+- **Decision (Dual Open-Source Engines & Precision Invariants)**: Paired `Wan-AI/Wan2.1-I2V-14B-480P-Diffusers` (best human facial stability and garment drape; requires explicit `torch.float32` on `AutoencoderKLWan` and `CLIPVisionModel` plus `enable_model_cpu_offload()` + `vae.enable_tiling()` to avoid black frames and L4 OOM) with `Lightricks/LTX-Video` (fast 1–2 min preview on Colab L4).
+- **Verification**: Encoded Step 7 dropdown-registry checks, Wan `4k+1` / LTX `8k+1` frame-count assertions, mod-16/mod-32 aspect-preserving resolution tests, `pose_strip` exclusion in `resolve_first_frame_image()`, `float32` Wan VAE invariant, and `.mp4`/`.mov` Git leak guards into `scripts/verify.py`.
+
 ---
 
 ## LoRA Experiment Benchmark Template (Copy per Tuning Insight)
