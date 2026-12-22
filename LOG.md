@@ -14,6 +14,13 @@ Append-only chronological record of architectural decisions, bug preventions, an
   - Auto-scales `batch_size=2` on A100 (>=38 GB VRAM) and `batch_size=1` on L4 (~22.5 GB VRAM).
 - **Decision (Engineering Rigor)**: Adopted `poteto` (`pstack` / `brainmaxxing` / `verification-skill-example`) patterns: `AGENTS.md`, `HANDOFF.md`, `LOG.md`, `.agents/skills/verify-pipeline/SKILL.md`, and `scripts/verify.py`.
 
+## 2026-12-22 — MVP v2 Upgrade (Builder Lever, HEIC, mtime Resolver, CJK Pitch & Delivery ZIP)
+- **Decision (Notebook Source of Truth)**: Checked in `scripts/build_notebook.py` with `--check` byte-sync validation wired into `scripts/verify.py` (5-stage suite, `~1.17s` runtime) so future edits modify structured Python rather than 1,200+ lines of raw `.ipynb` JSON.
+- **Bug Fix (Checkpoint Resolution)**: Replaced `top_candidate.exists()` heuristic in Steps 4.1 and 6.1 with `resolve_latest_lora()` sorted by `(st_mtime, name)`, preventing older top-level `.safetensors` files from shadowing newer intermediate checkpoints from interrupted or resumed training runs.
+- **Bug Fix (Traditional Chinese Pitch Typography)**: Added `fonts-noto-cjk` (`apt-get`) in Step 0.1 and `CJK_FONT_CANDIDATES` (`NotoSansCJK` / `PingFang` / `Hiragino`) in Step 5.1, verified via pixel-inequality unit test on distinct Chinese strings to prevent missing-glyph tofu boxes.
+- **Feature (E-Commerce MVP Ergonomics)**: Added `pillow-heif` for native iPhone `.HEIC` / `.HEIF` uploads, `ASPECT_PRESETS` (`1024x1024` 1:1, `896x1152` 4:5, `768x1344` 9:16 — all multiples of 16), aspect-preserving pitch board tiles, and `client_delivery_{project_name}.zip` packaging (`FORBIDDEN_EXTENSIONS` updated to block `.zip` from Git commits).
+- **Scope Deferral**: Deferred optional `rembg` pre-training background stripping and multi-checkpoint sweep cells until after the first real product run in Google Colab to keep MVP startup dependencies fast and avoid stripping refractions from transparent glass bottles prematurely.
+
 ---
 
 ## LoRA Experiment Benchmark Template (Copy per Tuning Insight)
