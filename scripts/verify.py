@@ -73,6 +73,45 @@ def check_docs_and_builder_sync() -> None:
     print("✅ [1/5] Required docs present & build_notebook.py --check byte-sync verified (drift guard active).")
 
 
+DROPDOWN_REGISTRIES = {
+    # (cell id, dropdown variable) -> registry dict name in the same cell
+    ("step4-generate", "ASPECT_PRESET"): "ASPECT_PRESETS",
+    ("step4-model", "ASPECT_PRESET"): "ASPECT_PRESETS",
+    ("step4-model", "MODEL_PICK"): "MODEL_PRESETS",
+    ("step4-model", "SETTING_PICK"): "SETTING_PRESETS",
+}
+
+
+def _literal_assign(tree: ast.Module, name: str):
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            return ast.literal_eval(node.value)
+    return None
+
+
+def check_dropdowns_match_registries(cell_map: dict[str, str], ast_map: dict[str, ast.Module]) -> None:
+    for (cid, var), registry_name in DROPDOWN_REGISTRIES.items():
+        src = cell_map.get(cid, "")
+        match = re.search(rf"^{var}\s*=\s*(\"[^\"]*\")\s*#@param\s*(\[.*\])\s*$", src, flags=re.MULTILINE)
+        assert match, f"Cell '{cid}' missing Colab dropdown for {var}."
+        default = ast.literal_eval(match.group(1))
+        options = ast.literal_eval(match.group(2))
+        registry = _literal_assign(ast_map[cid], registry_name)
+        assert isinstance(registry, dict), f"Cell '{cid}' missing registry {registry_name}."
+        assert list(options) == list(registry.keys()), (
+            f"Cell '{cid}' dropdown {var} options {options} != {registry_name} keys {list(registry.keys())}"
+        )
+        assert default in registry, f"Cell '{cid}' default {var}={default!r} not in {registry_name}."
+
+    # Every POSE_PRESETS key in step4-model needs a matching RENDER_* checkbox
+    poses = _literal_assign(ast_map["step4-model"], "POSE_PRESETS")
+    assert isinstance(poses, dict) and poses, "step4-model must define POSE_PRESETS."
+    for key in poses:
+        assert re.search(rf"^RENDER_{key.upper()}\s*=", cell_map["step4-model"], flags=re.MULTILINE), (
+            f"step4-model pose '{key}' has no RENDER_{key.upper()} checkbox."
+        )
+
+
 def check_notebook_ast_and_invariants() -> tuple[dict[str, str], dict[str, ast.Module]]:
     nb = json.loads(NB_PATH.read_text(encoding="utf-8"))
     assert nb.get("nbformat") == 4, f"Expected nbformat 4, got {nb.get('nbformat')}"
@@ -119,7 +158,7 @@ def check_notebook_ast_and_invariants() -> tuple[dict[str, str], dict[str, ast.M
     assert "empty_cache()" in cell_map.get("step2-caption", ""), "Step 2 must free BLIP VRAM via empty_cache()."
 
     # 4. LoRA offload ordering, resolve_latest_lora, and ASPECT_PRESETS multiples of 16 in Step 4 & Step 6
-    for cid in ("step4-generate", "step6-gradio"):
+    for cid in ("step4-generate", "step4-model", "step6-gradio"):
         csrc = cell_map.get(cid, "")
         assert "resolve_latest_lora" in csrc, f"Cell '{cid}' must use resolve_latest_lora()."
         assert "top_candidate" not in csrc, f"Cell '{cid}' still contains stale top_candidate heuristic."
@@ -143,6 +182,9 @@ def check_notebook_ast_and_invariants() -> tuple[dict[str, str], dict[str, ast.M
         assert w > 0 and h > 0 and w % 16 == 0 and h % 16 == 0, (
             f"Preset '{label}' dimensions {dims} must be positive multiples of 16."
         )
+
+    # 5. Colab dropdown options must exactly match their preset registry keys
+    check_dropdowns_match_registries(cell_map, ast_map)
 
     assert not HF_TOKEN_PATTERN.search(full_code), "Hardcoded Hugging Face token detected in notebook!"
 

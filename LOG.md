@@ -21,6 +21,11 @@ Append-only chronological record of architectural decisions, bug preventions, an
 - **Feature (E-Commerce MVP Ergonomics)**: Added `pillow-heif` for native iPhone `.HEIC` / `.HEIF` uploads, `ASPECT_PRESETS` (`1024x1024` 1:1, `896x1152` 4:5, `768x1344` 9:16 — all multiples of 16), aspect-preserving pitch board tiles, and `client_delivery_{project_name}.zip` packaging (`FORBIDDEN_EXTENSIONS` updated to block `.zip` from Git commits).
 - **Scope Deferral**: Deferred optional `rembg` pre-training background stripping and multi-checkpoint sweep cells until after the first real product run in Google Colab to keep MVP startup dependencies fast and avoid stripping refractions from transparent glass bottles prematurely.
 
+## 2026-12-22 — Step 4.2 Model Showcase (apparel)
+- **Feature**: Added Step 4.2 so apparel LoRAs can be worn by a picked model. Garment identity comes from the LoRA (`TOK_*`); person, setting, and pose come from prompt registries (`MODEL_PRESETS`, `SETTING_PRESETS`, `POSE_PRESETS`) exposed as Colab dropdowns and checkboxes.
+- **Decision (Consistency)**: One shared `MODEL_SEED` across poses gives a similar-looking person per run. True same-face identity (PuLID / IP-Adapter for FLUX) is deferred; it adds ~10 GB of weights and L4 VRAM pressure.
+- **Lesson encoded**: Colab `#@param` dropdown lists are free text and silently drift from the dict they index. `verify.py` now asserts dropdown options == registry keys and that every pose has a `RENDER_*` checkbox (negative test with a casing typo fails as expected).
+
 ---
 
 ## LoRA Experiment Benchmark Template (Copy per Tuning Insight)

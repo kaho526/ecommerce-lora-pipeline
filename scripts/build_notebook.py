@@ -938,6 +938,209 @@ print(f"📄 Manifest JSON: {manifest_path}")
     )
 
     # ==============================================================================
+    # STEP 4.2: MODEL SHOWCASE (PICK A MODEL TO WEAR THE PRODUCT)
+    # ==============================================================================
+    cells.append(
+        md_cell(
+            """
+## Step 4.2 (Apparel): Model Showcase — Pick a Model to Wear Your Product
+For clothing and accessories. Your trained LoRA keeps the garment (cut, color, logo/embroidery) while you pick **who wears it**, the **setting**, and which **poses** to render from dropdowns.
+- Pick a preset model, or choose `Custom` and type your own description (age, ethnicity, hair, build).
+- Every pose shares one `MODEL_SEED`, which keeps the model's look similar across poses. Change the seed to cast a different person with the same description.
+- Outputs go to `outputs/model_shots/` with their own manifest, so Step 5 pitch boards from Step 4.1 are not overwritten.
+
+> Tip: train the LoRA on flat-lay or hanger photos with captions that say `flat lay` (as Step 2 does). That keeps the flat-lay look out of `TOK_PRODUCT`, so the garment transfers cleanly onto a person.
+""",
+            "step4-model-md",
+        )
+    )
+
+    cells.append(
+        code_cell(
+            r"""
+#@title 4.2 Model Showcase: Pick Model, Setting & Poses
+import gc
+import json
+from datetime import datetime
+from pathlib import Path
+import torch
+from diffusers import FluxPipeline
+from PIL import Image, ImageOps
+
+MODEL_PRESETS = {
+    "East Asian woman, 20s, slim": "a 24-year-old East Asian woman with shoulder-length straight black hair, slim build, natural minimal makeup",
+    "East Asian man, 20s, athletic": "a 26-year-old East Asian man with short textured black hair, athletic build, clean-shaven",
+    "Caucasian woman, 30s, curvy": "a 32-year-old Caucasian woman with wavy chestnut hair, curvy build, warm natural smile",
+    "Black man, 20s, tall": "a 27-year-old Black man with a short fade haircut, tall lean build, confident relaxed expression",
+    "South Asian woman, 20s": "a 25-year-old South Asian woman with long dark hair in a low ponytail, medium build, soft smile",
+    "Latino man, 30s, relaxed": "a 34-year-old Latino man with short dark hair and a trimmed beard, average build, easygoing expression",
+    "Mature Asian woman, 50s": "a 55-year-old East Asian woman with a chic grey bob haircut, slim build, elegant poised expression",
+    "Custom (type below)": "",
+}
+SETTING_PRESETS = {
+    "Seamless studio": "clean seamless light grey studio backdrop, soft diffused key light with gentle fill",
+    "Urban street": "modern city sidewalk with softly blurred storefronts, overcast natural daylight",
+    "Sunlit cafe": "bright minimalist cafe interior with warm window light and blurred wooden furniture",
+    "Park golden hour": "green park at golden hour with warm backlight and soft bokeh trees",
+}
+POSE_PRESETS = {
+    "front": "standing facing the camera, arms relaxed at sides, upper body and garment fully visible",
+    "three_quarter": "three-quarter turn toward the camera, one hand in trouser pocket, relaxed posture",
+    "walking": "candid mid-stride walking toward the camera, natural movement in the fabric",
+    "seated": "seated casually on a simple wooden stool, leaning slightly forward, forearms on knees",
+}
+ASPECT_PRESETS = {
+    "1:1 Square (1024x1024)": (1024, 1024),
+    "4:5 IG Feed (896x1152)": (896, 1152),
+    "9:16 Reels/Stories (768x1344)": (768, 1344),
+}
+
+MODEL_PICK = "East Asian woman, 20s, slim" #@param ["East Asian woman, 20s, slim", "East Asian man, 20s, athletic", "Caucasian woman, 30s, curvy", "Black man, 20s, tall", "South Asian woman, 20s", "Latino man, 30s, relaxed", "Mature Asian woman, 50s", "Custom (type below)"]
+CUSTOM_MODEL_DESCRIPTION = "" #@param {type:"string"}
+SETTING_PICK = "Seamless studio" #@param ["Seamless studio", "Urban street", "Sunlit cafe", "Park golden hour"]
+GARMENT_COLOR = "white" #@param {type:"string"}
+BOTTOMS = "relaxed light-wash denim jeans" #@param {type:"string"}
+RENDER_FRONT = True #@param {type:"boolean"}
+RENDER_THREE_QUARTER = True #@param {type:"boolean"}
+RENDER_WALKING = True #@param {type:"boolean"}
+RENDER_SEATED = False #@param {type:"boolean"}
+ASPECT_PRESET = "4:5 IG Feed (896x1152)" #@param ["1:1 Square (1024x1024)", "4:5 IG Feed (896x1152)", "9:16 Reels/Stories (768x1344)"]
+MODEL_SEED = 777 #@param {type:"integer"}
+LORA_SCALE = 0.9 #@param {type:"slider", min:0.5, max:1.3, step:0.05}
+NUM_INFERENCE_STEPS = 28 #@param {type:"slider", min:20, max:40, step:2}
+GUIDANCE_SCALE = 3.5 #@param {type:"slider", min:2.0, max:5.0, step:0.1}
+CUSTOM_LORA_FILE = "" #@param {type:"string"}
+
+def resolve_latest_lora(lora_dir: Path, custom_file: str = "") -> Path:
+    if custom_file and custom_file.strip():
+        custom_path = Path(custom_file.strip())
+        if not custom_path.is_file():
+            raise FileNotFoundError(f"❌ Specified LoRA file does not exist: {custom_path}")
+        return custom_path
+    if not lora_dir.exists():
+        raise FileNotFoundError(f"❌ LoRA directory does not exist: {lora_dir}. Complete Step 3.2 first.")
+    candidates = sorted(
+        (p for p in lora_dir.rglob("*.safetensors") if p.is_file()),
+        key=lambda p: (p.stat().st_mtime, p.name),
+    )
+    if not candidates:
+        raise FileNotFoundError(f"❌ No trained .safetensors found in {lora_dir}. Complete Step 3.2 first.")
+    return candidates[-1]
+
+if MODEL_PICK.startswith("Custom"):
+    model_desc = CUSTOM_MODEL_DESCRIPTION.strip()
+    if not model_desc:
+        raise ValueError("❌ MODEL_PICK is 'Custom' but CUSTOM_MODEL_DESCRIPTION is empty.")
+else:
+    model_desc = MODEL_PRESETS[MODEL_PICK]
+
+pose_flags = {
+    "front": RENDER_FRONT,
+    "three_quarter": RENDER_THREE_QUARTER,
+    "walking": RENDER_WALKING,
+    "seated": RENDER_SEATED,
+}
+poses = [k for k, on in pose_flags.items() if on]
+if not poses:
+    raise ValueError("❌ Enable at least one RENDER_* pose checkbox.")
+
+IMAGE_WIDTH, IMAGE_HEIGHT = ASPECT_PRESETS[ASPECT_PRESET]
+setting_desc = SETTING_PRESETS[SETTING_PICK]
+garment = f"{TRIGGER_WORD} {GARMENT_COLOR.strip()} {PRODUCT_CATEGORY}".replace("  ", " ")
+
+lora_file = resolve_latest_lora(LORA_WEIGHTS_DIR, CUSTOM_LORA_FILE)
+print(f"🎯 LoRA: {lora_file.name}")
+print(f"🧍 Model: {model_desc}")
+print(f"📍 Setting: {SETTING_PICK} | Poses: {poses} | {IMAGE_WIDTH}x{IMAGE_HEIGHT} | seed {MODEL_SEED}")
+
+gc.collect()
+torch.cuda.empty_cache()
+vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024 ** 3)
+pipe = FluxPipeline.from_pretrained("black-forest-labs/FLUX.1-dev", torch_dtype=torch.bfloat16)
+pipe.load_lora_weights(str(lora_file.parent), weight_name=lora_file.name)
+pipe.vae.enable_slicing()
+pipe.vae.enable_tiling()
+if vram_gb >= 38.0:
+    pipe.to("cuda")
+else:
+    pipe.enable_model_cpu_offload()
+
+stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+model_slug = "".join(ch if ch.isalnum() else "_" for ch in (MODEL_PICK if not MODEL_PICK.startswith("Custom") else "custom")).strip("_").lower()
+SHOT_DIR = OUTPUTS_DIR / "model_shots" / f"{model_slug}_{stamp}"
+SHOT_DIR.mkdir(parents=True, exist_ok=True)
+
+shots = []
+try:
+    for pose_key in poses:
+        prompt = (
+            f"commercial fashion e-commerce photo of {model_desc} wearing {garment}, "
+            f"paired with {BOTTOMS.strip()}, {POSE_PRESETS[pose_key]}, {setting_desc}, "
+            "garment fits naturally with realistic cotton drape and folds, chest logo clearly visible and sharp, "
+            "85mm lens, photorealistic skin texture, high-end apparel lookbook"
+        )
+        print(f"📸 Rendering pose '{pose_key}'...")
+        img = pipe(
+            prompt=prompt,
+            width=int(IMAGE_WIDTH),
+            height=int(IMAGE_HEIGHT),
+            num_inference_steps=int(NUM_INFERENCE_STEPS),
+            guidance_scale=float(GUIDANCE_SCALE),
+            joint_attention_kwargs={"scale": float(LORA_SCALE)},
+            generator=torch.Generator(device="cpu").manual_seed(int(MODEL_SEED)),
+        ).images[0]
+        out_path = SHOT_DIR / f"{model_slug}_{pose_key}.png"
+        img.save(out_path, format="PNG")
+        shots.append({"pose": pose_key, "prompt": prompt, "file_path": str(out_path)})
+finally:
+    del pipe
+    gc.collect()
+    torch.cuda.empty_cache()
+
+manifest = {
+    "project_name": PROJECT_NAME,
+    "lora_weights": str(lora_file),
+    "model_pick": MODEL_PICK,
+    "model_description": model_desc,
+    "setting": SETTING_PICK,
+    "garment_color": GARMENT_COLOR,
+    "seed": int(MODEL_SEED),
+    "aspect_preset": ASPECT_PRESET,
+    "resolution": [IMAGE_WIDTH, IMAGE_HEIGHT],
+    "shots": shots,
+}
+(SHOT_DIR / "model_manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+
+# Side-by-side pose strip for quick review / client pitch
+strip_h = 640
+tiles = []
+for s in shots:
+    with Image.open(s["file_path"]) as im:
+        tiles.append(ImageOps.contain(im.convert("RGB"), (10_000, strip_h)))
+strip = Image.new("RGB", (sum(t.width for t in tiles) + 24 * (len(tiles) + 1), strip_h + 48), (18, 20, 24))
+x = 24
+for t in tiles:
+    strip.paste(t, (x, 24))
+    x += t.width + 24
+strip_path = SHOT_DIR / f"{model_slug}_pose_strip.png"
+strip.save(strip_path, format="PNG")
+
+print(f"\n✅ Saved {len(shots)} model shots to {SHOT_DIR}")
+print(f"🖼️ Pose strip: {strip_path}")
+try:
+    from IPython.display import display
+    preview = strip.copy()
+    preview.thumbnail((1400, 700))
+    display(preview)
+except ImportError:
+    pass
+""",
+            "step4-model",
+            "4.2 Model Showcase: Pick Model, Setting & Poses",
+        )
+    )
+
+    # ==============================================================================
     # STEP 5: CLIENT PITCH HELPER (PILLOW BEFORE VS AFTER GRID + DELIVERY ZIP)
     # ==============================================================================
     cells.append(
